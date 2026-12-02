@@ -1,117 +1,61 @@
-# Kompiuterio komplektacijos parinkimo sistema pradedantiesiems
+# PCBuilder – II etapo prototipas naršyklėje
 
-**Programų sistemų projektavimas – II etapas: veikiantis prototipas**
+**Pagrindinė programavimo kalba – Java 21.** Svetainė atsidaro „Chrome“ arba numatytojoje naršyklėje ir naudoja tik HTML/CSS išvaizdai. Nėra React, JavaScript, Spring Boot, Maven, H2 duomenų bazės ar AI API.
 
-Projektas sudaro kompiuterio komplektaciją pagal biudžetą ir paskirtį, patikrina techninį suderinamumą, apskaičiuoja balus, parodo alternatyvą konfliktiniam pasirinkimui ir izoliuoja dviejų demonstracinių organizacijų duomenis. AI tik paaiškina **jau patikrintą** sprendimą; galutinių suderinamumo sprendimų nepriima.
+Programa pagal biudžetą ir paskirtį parenka suderinamą kompiuterį, apskaičiuoja kainą bei našumo balą, aptinka konfliktą ir palaiko **dvi atskiras demonstracines organizacijas**.
 
+## Reikalinga aplinka ir paleidimas
 
-## Reikalinga aplinka
+- **Windows 10/11**, **JDK 21**; terminale turi veikti `java -version` ir `javac -version`.
+- Jokių papildomų bibliotekų ar interneto programos vykdymui nereikia.
+- Išskleiskite ZIP archyvą. Projekto pagrindiniame aplanke dukart paspauskite **`start.cmd`**.
+- Programa kompiliuojama ir paleidžiama viena komanda; puslapis turėtų atsidaryti naršyklėje automatiškai. Jei taip neįvyksta, **Chrome** atverkite `http://localhost:8081`.
+- Juodą paleidimo langą palikite atidarytą, kol naudojatės svetaine. Norėdami sustabdyti programą, jame paspauskite **Ctrl+C** arba uždarykite langą.
 
-- **Java JDK 21**, pvz., Eclipse Temurin.
-- **IntelliJ IDEA** – gali atidaryti `backend/pom.xml` kaip Maven projektą.
-- **Apache Maven 3.9+** (arba su IntelliJ IDEA integruotas Maven).
-- **Spring Boot 4.1.2** (automatiškai atsisiunčiamas per Maven).
-- **H2** (automatiškai atsisiunčiama per Maven; atskiros DB diegti nereikia).
-- **React 16.0.0 ir ReactDOM 16.0.1** lokaliai įdėti į `static/vendor/` – prototipui nereikia Node.js ar npm. Tai tik lokalus mokomasis demonstracinis UI; produkcijai reikėtų naujesnės palaikomos React versijos.
-- Pirmą kartą paleidžiant reikia **interneto ryšio**, kad Maven atsisiųstų Spring Boot priklausomybes.
+Jei paleidžiate per IntelliJ: atidarykite šį projekto aplanką, nustatykite **JDK 21**, pažymėkite `src` kaip *Sources Root*, paleiskite `Main.main()`. Darbinis katalogas turi būti pagrindinis projekto aplankas, kad būtų rastas `web/style.css`.
 
+Jei portą `8081` jau naudoja kita programa, pirmiausia ją išjunkite. Portą galima pakeisti Java paleidimo parametru `-Dpcbuilder.port=8090`.
 
-   ```cmd
-   start.cmd
-   ```
+## Automatiniai testai
 
-Jei `start.cmd` praneša, kad Maven nerastas, IntelliJ kairėje atidaryk `backend/src/main/java/lt/pcbuilder/PcbuilderApplication.java` ir spausk žalią ▶ prie `main`. Tai lygiavertis paleidimas, naudojantis IDE integruotu Maven.
-http://localhost:8080**. Jei matai kompiuterio parinkimo formą – serveris veikia.
-http://localhost:8080/api/health** → `{"status":"ok"}`.
+Paleiskite **`test.cmd`**. Laukiamas rezultatas – `VISI TESTAI SEKME: 6/6`. Testuojama:
 
-Komandinės eilutės alternatyva, kai `mvn` įdiegtas:
+1. Sėkmingas 1000 € parinkimas: 965 €, 84,0/100.
+2. Ribinis 800 € parinkimas: 786 €, 65,7/100.
+3. Pageidaujamo GPU konfliktas ir alternatyva.
+4. 200 € biudžeto klaida `NO_BUILD`.
+5. Kito kliento įrašo skaitymo ir keitimo blokavimas.
+6. Svetimos organizacijos katalogo komponento atmetimas.
 
-```cmd
-cd backend
-mvn spring-boot:run
-```
+## Pavyzdiniai duomenys ir demonstracija
 
+| Organizacija | Demonstracinis raktas | Pradinis įrašas |
+| --- | --- | --- |
+| **PCStart** | `pcstart-demo-key` | `pcstart-001` |
+| **BuildLab** | `buildlab-demo-key` | `buildlab-001` |
 
+Prisijungimo puslapyje tiesiog spauskite pasirinktos organizacijos mygtuką. Demonstraciniai raktai yra vieši ir **nėra produkcinė prisijungimo sistema**.
 
-## Testų paleidimas
+Demonstravimo eiga:
 
-Iš projekto šakninio aplanko:
+1. PCStart → įveskite **1000** → paskirtis **Žaidimams** → nieko nepasirinkite prie pageidaujamo komponento → **965 € ir 84,0/100**.
+2. Pakartokite su **800 €** → **786 € ir 65,7/100**.
+3. Su 1000 € pasirinkite **MSI GeForce RTX 5050** → paaiškinamas konfliktas ir pateikiama **RTX 5060** alternatyva.
+4. Su **200 €** → matomas klaidos pranešimas `NO_BUILD`.
+5. Viršuje spauskite **Patikrinti izoliaciją** → kitos organizacijos skaitymas ir keitimas užblokuoti.
+6. Eikite į **Mano komplektacijos**, atidarykite arba pervadinkite savo įrašą. Atsijunkite, pereikite į BuildLab ir patikrinkite, kad PCStart įrašų nematyti.
+7. Parodykite `test.cmd` rezultatus.
 
-```cmd
-test.cmd
-```
+## Kodo struktūra
 
-Arba IDE išskleisk `backend/src/test/java` ir paleisk visus testus. Kai Maven pasiekiamas, analogiškai:
+- `src/BuildPlanner.java` – komponentų parinkimas, suderinamumas, biudžetas, balai, konfliktai.
+- `src/DemoCatalog.java` – dviejų organizacijų komponentų duomenys.
+- `src/Part.java`, `PartType.java`, `Build.java` – duomenų modeliai.
+- `src/BuildStore.java` – komplektacijų saugojimas atmintyje, serverio pusėje tikrinamas `tenantId`.
+- `src/Main.java` – naršyklės HTTP užklausos, demonstracinė sesija ir HTML puslapio generavimas.
+- `web/style.css` – tik svetainės išvaizda; nėra JavaScript.
+- `tests/Tests.java` – šeši automatiniai testai be išorinių bibliotekų.
 
-```cmd
-cd backend
-mvn test
-```
+**Suderinamumo taisyklės:** CPU lizdas, RAM tipas, korpuso formatas, GPU ilgis, PSU bent 20 % galios atsarga ir biudžetas. Našumo įvertis apskaičiuojamas iš paskirties svorių `BuildPlanner.weights()`.
 
-**Papildomas nuo išorinių priklausomybių nepriklausomas parinkimo logikos patikrinimas** (`javac` + `java`):
-
-```cmd
-scripts\check-core.cmd
-```
-
-Pagrindiniai JUnit testai yra `BuildPlannerTest` (sėkmingas, konfliktinis, klaidos, turimo SSD atvejai), `TenantIsolationTest` (vieno kliento draudžiami GET ir PATCH kito kliento įrašui) ir `AiOutputPolicyTest` (AI negali rekomenduoti nepatvirtinto ID). Minimalūs keturi reikalaujami scenarijai padengti.
-
-## Demonstraciniai klientai
-
-| Organizacija | HTTP antraštė `X-Demo-Key` | Pavyzdinės komplektacijos ID |
-|---|---|---|
-| PCStart | `pcstart-demo-key` | `demo-pcstart-001` |
-| BuildLab | `buildlab-demo-key` | `demo-buildlab-001` |
-
-UI leidžia pasirinkti klientą. Serveris nustato kliento kontekstą pagal pateiktą demonstracinį raktą, **o ne laisvai vartotojo sugalvotą `tenantId`**. Visos katalogų bei išsaugotų komplektacijų užklausos apribotos kliento kontekstu. Svetimo įrašo nuskaitymas **ir redagavimas** grąžina HTTP 404. Su netinkamu raktu – HTTP 401.
-
-**Saugumo ribojimas:** šie raktai pateikti README ir frontend'e tik demonstracijai. Jie **nėra produkcijai tinkama autentifikacija**. 
-
-
-## AI integracija (pasirenkama lokalioje aplinkoje)
-
-Naudojama oficialaus OpenAI Responses API užklausa per Java `HttpClient`, tik jei nustatytas aplinkos kintamasis. AI gauna **jau patikrintos** komplektacijos faktus ir leidžiamą alternatyvą. Atsakymo `suggestedComponentId` tikrinamas pagal parinktų komponentų ID ir patvirtintą pakeitimą. Netinkama rekomendacija ar API klaida atmetama, o naudotojui pateikiamas deterministinis paaiškinimas.
-
-Niekada nekelk API rakto į GitHub ar į `application.properties`! CMD lange, kuriame paleidi projektą:
-
-```cmd
-set OPENAI_API_KEY=cia_ivesk_savo_rakta_lokaliai
-set OPENAI_MODEL=gpt-4.1-mini
-start.cmd
-```
-
-Be rakto prototipas paleidžiamas be AI paslaugos, bet **I etape suplanuotos realios AI integracijos gyvam demonstravimui reikia veikiančio API rakto, interneto ir paslaugos prieigos**. Atsakymų iš API gavimas gali priklausyti nuo paskyros ir paslaugos būklės. Integracijos išoriniu servisu šiame aplinkoje nepavyko patikrinti.
-
-## API
-
-| Metodas | Kelias | Rezultatas |
-|---|---|---|
-| GET | `/api/health` | Serverio būsena |
-| GET | `/api/catalog` | Tik aktyvaus kliento komponentai |
-| POST | `/api/builds` | Parenka, patikrina, išsaugo ir paaiškina komplektaciją |
-| GET | `/api/builds` | Tik aktyvaus kliento komplektacijų sąrašas |
-| GET | `/api/builds/{id}` | Tik aktyvaus kliento įrašas |
-| PATCH | `/api/builds/{id}` | Tik aktyvaus kliento įrašo pavadinimo keitimas |
-| GET | `/api/tenant` | Kuriam klientui priskirtas demo raktas |
-
-Visiems, išskyrus health, būtina antraštė `X-Demo-Key`.
-
-Pavyzdys PowerShell:
-
-```powershell
-Invoke-RestMethod 'http://localhost:8080/api/builds' -Method Post `
-  -Headers @{'X-Demo-Key'='pcstart-demo-key'} -ContentType 'application/json' `
-  -Body '{"budgetEur":1000,"purpose":"gaming","label":"Testas","ownedPartIds":[]}'
-```
-
-
-
-## Verslo taisyklės
-
-1. Procesoriaus ir pagrindinės plokštės `socket` sutampa, RAM tipas atitinka plokštę, korpusas talpina pagrindinę plokštę bei GPU.
-2. PSU nominali galia bent **120 %** apskaičiuotos visų dalių galios sumos. Šie demonstraciniai galios skaičiavimai – supaprastinta I etapo prielaida, ne realus saugumo ar tinkamumo sertifikavimas.
-3. Komponentai telpa į biudžetą (turimam SSD taikoma 0 € mokėtina kaina).
-4. Parenkama didžiausio balo komplektacija; jei balai vienodi – pigesnė. Žaidimams: GPU **50 %**, CPU **30 %**, RAM **10 %**, SSD **10 %**. Kitos paskirtys turi atskirus svorius.
-5. Netinkamas pageidaujamas komponentas pakeičiamas **tik patikrintu** tos pačios kategorijos komponentu (jei galioja visi apribojimai), o ne išgalvotu pasiūlymu.
-
-
+**Ribos:** Kainos fiksuotos pagal 2026-11-16 mokomąjį katalogą, ne realaus laiko parduotuvių kainos. Našumo balai yra projektiniai, o ne realūs FPS. Įrašai saugomi tik atmintyje ir po paleidimo iš naujo dingsta. AI integracijos šioje supaprastintoje versijoje nėra; pateikiamas taisyklėmis pagrįstas paaiškinimas. Tai veikiantis II etapo prototipas, o ne galutinė sistema.
