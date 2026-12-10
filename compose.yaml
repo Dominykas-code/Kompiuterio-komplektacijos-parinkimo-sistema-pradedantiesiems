@@ -1,0 +1,18 @@
+services:
+  pcbuilder:
+    build: .
+    ports:
+      - "127.0.0.1:${PCBUILDER_PUBLIC_PORT:-8081}:8081"
+    environment:
+      PCBUILDER_HOST: "0.0.0.0"
+      PCBUILDER_PORT: "8081"
+      PCBUILDER_DATA: "/app/data"
+      PCBUILDER_SECRET: "${PCBUILDER_SECRET:?Nukopijuokite .env.example i .env ir nustatykite slapta rakta}"
+      PCSTART_ADMIN_KEY: "${PCSTART_ADMIN_KEY:-pcstart-demo-key}"
+      PCSTART_VIEWER_KEY: "${PCSTART_VIEWER_KEY:-pcstart-viewer-key}"
+      BUILDLAB_ADMIN_KEY: "${BUILDLAB_ADMIN_KEY:-buildlab-demo-key}"
+      BUILDLAB_VIEWER_KEY: "${BUILDLAB_VIEWER_KEY:-buildlab-viewer-key}"
+    volumes:
+      - pcbuilder-data:/app/data
+volumes:
+  pcbuilder-data:

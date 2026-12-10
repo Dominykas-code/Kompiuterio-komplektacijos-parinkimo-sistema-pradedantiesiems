@@ -1,5 +1,4 @@
-
-
+/* PCBuilder: paprasta, adaptyvi naršyklės išvaizda be JavaScript ir React. */
 :root {
     font-family: Inter, 'Segoe UI', Arial, sans-serif;
     color: #17233b;
@@ -463,7 +462,6 @@ footer {
     font-size: 12px;
     padding: 24px;
 }
- /*ad dizainas*/
 @media (max-width: 900px) {
     .top-inner {
         align-items: flex-start;

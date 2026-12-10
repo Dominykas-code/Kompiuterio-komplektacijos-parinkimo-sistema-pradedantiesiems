@@ -3,9 +3,18 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 
-
+// Pagrindine verslo logika - parinkti suderinama, biudzeta atitinkanti derini.
 public class BuildPlanner {
-// komplektacijos pasirinkimas
+
+    // III etapas: organizacijos limitas pritaikomas prieš esamą algoritmą.
+    public Build recommend(String tenant, int budget, String purpose, String preferredId, TenantSettings settings) {
+        int effective = settings.effectiveBudget(budget);
+        Build result = recommend(tenant, effective, purpose, preferredId);
+        if (effective == budget) return result;
+        return new Build(result.parts(), result.totalEur(), result.score(),
+                result.note() + " Organizacijos biudžeto limitas: " + effective + " EUR (prašyta " + budget + " EUR).");
+    }
+
     public Build recommend(String tenant, int budget, String purpose, String preferredId) {
         if (budget <= 0) throw new IllegalArgumentException("INVALID_BUDGET: Biudzetas turi buti teigiamas.");
         double[] weights = weights(purpose); // Tikriname paskirti ir gauname jos svorius.
@@ -22,7 +31,7 @@ public class BuildPlanner {
         Build best = search(catalog, budget, weights, null);
         if (best == null) throw new IllegalArgumentException("NO_BUILD: Pagal biudzeta nera suderinamos komplektacijos.");
 
-
+        // Pageidaujama dali naudojame, jeigu su ja imanoma sudaryti visa komplektacija.
         boolean preferredWasChosen = false;
         if (preferred != null) {
             for (Part part : best.parts()) {
@@ -41,7 +50,7 @@ public class BuildPlanner {
         }
         return best;
     }
-// sugrupuoja komponentus
+
     private Build search(List<Part> catalog, int budget, double[] weights, Part forced) {
         List<List<Part>> groups = new ArrayList<>();
         for (PartType type : PartType.values()) {
@@ -59,7 +68,7 @@ public class BuildPlanner {
         return best.build;
     }
 
-    //isbando komponentu derinius
+    // Rekursija: prie kiekvienos kategorijos isbandome visus galimus komponentus.
     private void enumerate(List<List<Part>> groups, int index, List<Part> chosen,
                            int sum, int budget, double[] weights, Best best) {
         if (index == groups.size()) {
@@ -72,13 +81,13 @@ public class BuildPlanner {
             return;
         }
         for (Part part : groups.get(index)) {
-            if (sum + part.priceEur() > budget) continue;
+            if (sum + part.priceEur() > budget) continue; // Atmetame per brangu derini.
             chosen.add(part);
             enumerate(groups, index + 1, chosen, sum + part.priceEur(), budget, weights, best);
-            chosen.remove(chosen.size() - 1);
+            chosen.remove(chosen.size() - 1); // Griztame ir bandome kita varianta.
         }
     }
-// tikrina suderinamuma
+
     public boolean compatible(List<Part> parts) {
         Map<PartType, Part> map = new EnumMap<>(PartType.class);
         for (Part part : parts) map.put(part.type(), part);
@@ -95,16 +104,17 @@ public class BuildPlanner {
 
         int usedWatts = 0;
         for (Part part : parts) if (part.type() != PartType.PSU) usedWatts += part.watts();
-        return psu.watts() * 10 >= usedWatts * 12;
+        return psu.watts() * 10 >= usedWatts * 12; // Maitinimo bloko atsarga bent 20 %.
     }
-// skaicuoja nasumo bala
+
     private double score(List<Part> parts, double[] weights) {
         double total = 0;
         for (Part part : parts) total += part.performance() * weights[part.type().ordinal()];
-        return Math.round(total * 10.0) / 10.0;
+        return Math.round(total * 10.0) / 10.0; // 1 skaicius po kablelio.
     }
 
-// nustato nasumo svorius pagal paskirti
+    // Svorio tvarka: CPU, MOTHERBOARD, RAM, GPU, STORAGE, PSU, CASE.
+    // Kiekvienos paskirties svoriu suma = 1 (100 %).
     private double[] weights(String purpose) {
         return switch (purpose == null ? "" : purpose.toLowerCase()) {
             case "gaming" -> new double[]{0.30, 0, 0.10, 0.50, 0.10, 0, 0};
@@ -113,8 +123,8 @@ public class BuildPlanner {
             default -> throw new IllegalArgumentException("INVALID_PURPOSE: Pasirinkite gaming, office arba universal.");
         };
     }
-// geriausias rastas rezultatas
+
     private static class Best {
-        Build build;
+        Build build; // Geriausias iki siol rastas variantas.
     }
 }

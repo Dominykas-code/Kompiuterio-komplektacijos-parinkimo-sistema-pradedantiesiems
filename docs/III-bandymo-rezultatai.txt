@@ -1,0 +1,32 @@
+Java:
+openjdk version "21.0.12.1" 2026-08-18
+OpenJDK Runtime Environment (build 21.0.12.1+1-1-deb13u1-Debian)
+OpenJDK 64-Bit Server VM (build 21.0.12.1+1-1-deb13u1-Debian, mixed mode, sharing)
+Aplinka: du atskiri JVM procesai, bendra laikina saugykla, pradinis limitas 10000 EUR.
+SAUGUMAS
+[OK] S1: be rakto API -> 401
+[OK] S2: neteisingas raktas -> 401
+[OK] S3: PCStart savo irasas -> 200
+[OK] S4: PCStart svetimas GET -> 404
+[OK] S5: PCStart svetimas POST -> 404
+[OK] S6: BuildLab irasas nepakito
+[OK] S7: VIEWER savo GET -> 200
+[OK] S8: VIEWER savo POST rename -> 403
+[OK] S9: VIEWER settings ir recommend -> 403
+[OK] S10: pakeista slapuko role -> 401
+SAUGUMAS: 10/10
+SAAS / NUSTATYMAI
+[OK] C1: pries pakeitima PCStart 965 EUR / 84.0
+BuildLab pries: price=881, score=66.2
+[OK] C2: ADMIN gali pervadinti savo irasa -> 200
+[OK] C3: ADMIN nustato PCStart 800 EUR -> 200
+[OK] C4: ta pati PCStart ivestis -> 786 EUR / 65.7
+[OK] C5: BuildLab limitas 10000 ir rezultatas nepakito
+[OK] C6: pirmame procese gautas slapukas veikia antrame
+SAAS: 6/6
+PATIKIMUMAS (ISLIEKAMUMAS)
+[OK] R1: antrame procese sukurtas irasas skaitomas pirmame
+[OK] R2: po abieju procesu restarto isliko irasas ir pavadinimas
+[OK] R3: po restarto limitas 800 ir nauja rekomendacija 786
+PATIKIMUMAS: 3/3
+III ETAPO BANDYMAI: 19/19

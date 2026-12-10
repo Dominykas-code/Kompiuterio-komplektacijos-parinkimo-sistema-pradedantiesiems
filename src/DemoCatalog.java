@@ -1,5 +1,8 @@
 import java.util.ArrayList;
 import java.util.List;
+
+// Fiksuotas mokomasis katalogas pagal ankstesnio prototipo 2026-11-16 duomenis.
+// Kainos - pavyzdines, ne gyvos parduotuviu kainos. Našumas - projektinis 0-100 balas.
 public class DemoCatalog {
     private static Part p(String t, String id, String name, PartType type,
                           int price, int perf, String socket, String ram,

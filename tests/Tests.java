@@ -20,7 +20,7 @@ public class Tests {
             System.out.println("[OK] " + name);
         } catch (Throwable ex) {
             System.err.println("[KLAIDA] " + name + ": " + ex);
-            System.exit(1);
+            System.exit(1); // Klaidos kodas 1, jei bent vienas testas nepraeina.
         }
     }
 
