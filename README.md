@@ -1,119 +1,101 @@
-# PCBuilder – II etapo prototipas naršyklėje
+# PCBuilder – kompiuterio komplektacijos parinkimo sistema pradedantiesiems
 
-Sistema sukurta naudojant **Java 21 ir HTML/CSS**. Programos sąsaja veikia interneto naršyklėje, o komponentų parinkimas ir duomenų apdorojimas atliekami Java programoje.
+Programų sistemų projektavimas, III etapas. Java 21, JDK HTTP serveris, HTML ir CSS. Pagrindinis II etapo algoritmas išliko: septynių kategorijų deriniai, biudžeto ir suderinamumo tikrinimas, našumo balas, pageidaujamo komponento alternatyva.
 
-Programa pagal naudotojo biudžetą ir pasirinktą paskirtį parenka suderinamus kompiuterio komponentus, apskaičiuoja bendrą kainą bei našumo balą, aptinka konfliktus ir palaiko dvi atskiras organizacijas.
+## Paleidimas konteineryje (III etapas)
 
-## Reikalinga aplinka ir paleidimas
+Reikia Docker Desktop su Linux konteineriais ir Docker Compose v2. Windows PowerShell, projekto šakniniame aplanke:
 
-**Reikalavimai:**
-- Windows 10 arba Windows 11.
-- Java JDK 21.
-- Turi veikti `java -version` ir `javac -version` komandos.
-- Papildomų bibliotekų ir interneto ryšio programos vykdymui nereikia.
+```powershell
+Copy-Item .env.example .env
+```
 
-**Paleidimas:**
+`.env` faile pakeiskite `PCBUILDER_SECRET` į savo ilgą atsitiktinę reikšmę. Demonstraciniai keturi prisijungimo raktai turi būti skirtingi ir netušti. `.env` nekeliamas į GitHub. Po pradinio paruošimo viena komanda:
 
-1. Atsisiųskite projektą iš GitHub ir išskleiskite ZIP archyvą.
-2. Projekto pagrindiniame aplanke paleiskite `start.cmd`.
-3. Programa automatiškai sukompiliuojama ir paleidžiama.
-4. Naršyklėje atsidaro `http://localhost:8081`.
+```powershell
+docker compose up --build
+```
 
-Programą taip pat galima paleisti Windows terminale:
+Atidarykite http://localhost:8081 (arba pakeistą `PCBUILDER_PUBLIC_PORT`). Jei jau veikia `start.cmd`, pirmiausia jį sustabdykite su Ctrl+C. `docker compose down` sustabdo konteinerį, bet išsaugo `pcbuilder-data` tomą. `docker compose down -v` **ištrina** demonstracinius saugomus duomenis; naudokite tik jei tikrai norite pradėti iš naujo. Docker konfigūraciją patikrinti reikia vietoje: rengimo aplinkoje Docker nebuvo prieinamas, todėl nėra teiginio, kad konteineris faktiškai paleistas.
+
+`compose.yaml` perduoda host, port, duomenų kelią, parašo raktą ir keturis prisijungimo raktus kaip aplinkos kintamuosius. Konteineris pasiekiamas tik iš vietinio kompiuterio. Saugykla yra atskiras Docker tomas; tas pats `BuildStore` gali naudoti bendrą disko katalogą keliuose procesuose viename kompiuteryje.
+
+## Paleidimas be Docker (atsarginis variantas)
+
+Reikia JDK 21, `java` ir `javac` PATH. Windows:
 
 ```powershell
 .\start.cmd
 ```
 
-Jeigu naršyklė automatiškai neatsidaro, įveskite adresą `http://localhost:8081` rankiniu būdu.
+Naršyklė atidaroma automatiškai; jei ne, atidarykite http://localhost:8081. Be Docker `.env` automatiškai neskaitomas: naudojami sistemos aplinkos kintamieji arba kode numatytos demonstracinės reikšmės. Duomenys saugomi `data/` kataloge (ne GitHub). Jį ištrynus sustabdžius programą, prarandami vietiniai duomenys.
 
-Paleidimo langą reikia palikti atidarytą, kol naudojamasi programa. Norėdami sustabdyti serverį, paspauskite `Ctrl+C` arba uždarykite langą.
+## Prisijungimas ir rolės
 
-**Paleidimas per IntelliJ IDEA:**
+| Organizacija | ADMIN | VIEWER |
+|---|---|---|
+| PCStart | `pcstart-demo-key` | `pcstart-viewer-key` |
+| BuildLab | `buildlab-demo-key` | `buildlab-viewer-key` |
 
-Atidarykite projektą, nustatykite JDK 21, pažymėkite `src` kaip *Sources Root* ir paleiskite `Main.main()`. Darbinis katalogas turi būti pagrindinis projekto aplankas, kad programa rastų `web/style.css`.
+ADMIN gali kurti, skaityti ir pervadinti savo komplektacijas, keisti savo organizacijos biudžeto limitą. VIEWER gali tik skaityti savo organizacijos įrašus ir nustatymus. Serveris tikrina rolę prieš POST veiksmą, ne vien HTML sąsajoje. Svetimas ID grąžina 404. Prisijungiant gaunamas HMAC pasirašytas 1 val. slapukas, nereikalaujantis sesijų žemėlapio JVM atmintyje. Atsijungimas išvalo naršyklės slapuką; pavogtas galiojantis slapukas nėra centralizuotai atšaukiamas. API galima naudoti `Authorization: Bearer <demonstracinis raktas>`.
 
-Jeigu prievadas `8081` užimtas, jį galima pakeisti Java paleidimo parametru `-Dpcbuilder.port=8090`.
+## Gynimo scenarijus
 
-## Automatiniai testai
+1. Prisijunkite kaip PCStart ADMIN. Nustatymuose įsitikinkite, kad limitas 10000 EUR. Įveskite 1000 EUR, žaidimams: 965 EUR, 84.0 balai. 800 EUR -> 786 EUR, 65.7. 200 EUR -> NO_BUILD. Su 1000 EUR ir RTX 5050 siūloma RTX 5060 alternatyva.
+2. Prisijunkite kaip BuildLab ADMIN, limitas 10000 EUR; 1000 EUR žaidimams -> 881 EUR, 66.2 balai. Atsijunkite.
+3. PCStart ADMIN: Nustatymai -> 800 EUR -> Išsaugoti. Pakartokite 1000 EUR parinkimą: 786 EUR, 65.7 balai, pranešimas apie limitą. BuildLab rezultatas išlieka 881 EUR, 66.2; limitas 10000 EUR.
+4. Prisijunkite kaip PCStart VIEWER. Peržiūrėkite savo įrašą. Pabandykite pervadinti arba sukurti komplektaciją: serveris grąžina 403. Prisijungę kaip ADMIN, tą patį savo įrašo pervadinimą galite atlikti.
+5. PCStart ADMIN: atidarykite http://localhost:8081/build?id=buildlab-001 -> 404. Paspauskite „Patikrinti izoliaciją“ arba atlikite žemiau pateiktą HTTP POST su svetimu ID; BuildLab įrašas nepakinta.
+6. Atkurkite PCStart limitą 10000 EUR, kad II etapo demonstracija vėl rodytų pradinius rezultatus. Testai naudoja izoliuotą atmintį arba laikiną katalogą, todėl nepriklauso nuo jūsų vietinių įrašų.
 
-Testai paleidžiami naudojant `test.cmd` failą arba terminalo komandą:
+## HTTP API (PowerShell)
+
+API atsako UTF-8 paprastu tekstu (laukas=reikšmė, atskiros eilutės). Raktas perduodamas kiekvienoje užklausoje, todėl nereikia ankstesnės užklausos būsenos tame pačiame JVM. Pavyzdžiai numatytiesiems demonstraciniams raktams ir 8081 prievadui; pakeiskite, jei naudojate kitus.
+
+```powershell
+curl.exe -i -H "Authorization: Bearer pcstart-demo-key" -d "budget=1000&purpose=gaming&preferred=" http://localhost:8081/api/recommend
+curl.exe -i -H "Authorization: Bearer pcstart-demo-key" "http://localhost:8081/api/build?id=buildlab-001"
+curl.exe -i -H "Authorization: Bearer pcstart-demo-key" -d "id=buildlab-001&label=Negalima" http://localhost:8081/api/rename
+curl.exe -i -H "Authorization: Bearer pcstart-viewer-key" -d "id=pcstart-001&label=Negalima" http://localhost:8081/api/rename
+curl.exe -i -H "Authorization: Bearer pcstart-demo-key" -d "maxBudget=800" http://localhost:8081/api/settings
+curl.exe -i -H "Authorization: Bearer buildlab-demo-key" http://localhost:8081/api/settings
+curl.exe -i -H "Authorization: Bearer pcstart-demo-key" -d "maxBudget=10000" http://localhost:8081/api/settings
+```
+
+Laukiama: 201 sukūrus, 404 svetimam GET/POST, 403 VIEWER keitimui, 200 keičiant/gaunant savo nustatymą. 401 be galiojančio rakto; 422 netinkamai įvesčiai. Visos užklausos naudoja tą pačią verslo logiką kaip naršyklės forma.
+
+## Testai ir kokybės įrodymai
+
+II etapas (JDK 21):
 
 ```powershell
 .\test.cmd
 ```
 
-Sėkmingai įvykdžius testus pateikiamas rezultatas:
+III etapas (JDK 21 ir Python 3, standartinės bibliotekos):
 
-```text
-VISI TESTAI SEKME: 6/6
+```powershell
+.\test-iii.cmd
 ```
 
-**Automatiniai testai tikrina:**
+Arba `python tests/test_stage3.py`. Skriptas pats kompiliuoja kodą, paleidžia du atskirus JVM su laikinu bendru katalogu ir testiniais raktais, vykdo tikras HTTP užklausas, sustabdo procesus ir patikrina atkūrimą. Nenaudoja realios `data/` saugyklos. Bandymų išvestis: [II etapo testai](docs/II-testai.txt), [III etapo rezultatai](docs/III-bandymo-rezultatai.txt). Saugumo tikslas – 10/10 patikrų; papildomas patikimumo tikslas – 3/3 išliekamumo patikrų; SaaS nustatymai ir veikimas per du procesus – 6/6. Pateikti faktiniai vietinių Java procesų bandymai, ne Docker bandymo rezultatas.
 
-1. Sėkmingą komplektacijos parinkimą su 1000 € biudžetu – 965 € ir 84,0/100.
-2. Ribinį atvejį su 800 € biudžetu – 786 € ir 65,7/100.
-3. Pageidaujamos vaizdo plokštės konfliktą ir alternatyvos parinkimą.
-4. Per mažo 200 € biudžeto klaidą `NO_BUILD`.
-5. Kitos organizacijos duomenų skaitymo ir keitimo blokavimą.
-6. Kitai organizacijai priklausančio komponento atmetimą.
+## Architektūros dokumentas
 
-## Pavyzdiniai duomenys
+[III etapo architektūros dokumentas (PDF)](docs/Architekturos_dokumentas_III.pdf) – sistemos schema, kodo vietos, I etapo palyginimas, AI naudojimas ir bandymų įrodymai. [Redaguojamas Word dokumentas](docs/Architekturos_dokumentas_III.docx).
 
-Sistemoje naudojamos dvi demonstracinės organizacijos:
+## Struktūra
 
-| Organizacija | Demonstracinis raktas | Pradinis įrašas |
-|---|---|---|
-| PCStart | `pcstart-demo-key` | `pcstart-001` |
-| BuildLab | `buildlab-demo-key` | `buildlab-001` |
+- `src/PartType.java`, `Part.java`, `Build.java`: duomenų modeliai.
+- `src/DemoCatalog.java`: demonstraciniai organizacijų katalogai.
+- `src/BuildPlanner.java`: pagrindinis parinkimo algoritmas; naujas overload su `TenantSettings`.
+- `src/TenantSettings.java`: biudžeto limito taisyklė.
+- `src/Auth.java`: demonstraciniai raktai, rolės ir pasirašytas slapukas.
+- `src/BuildStore.java`: saugojimas, klientų filtravimas, bendras failas su užraktu ir atominiu perrašymu.
+- `src/Main.java`: HTTP, HTML, API, prieigos tikrinimas.
+- `web/style.css`: išvaizda; `tests/`: II ir III etapų testai.
+- `Dockerfile`, `compose.yaml`, `.env.example`: konteinerių konfigūracija.
 
-Prisijungimo puslapyje galima pasirinkti norimą organizaciją. Organizacijų duomenys atskiriami serverio pusėje pagal `tenantId`.
+## Ribojimai
 
-Naudojami demonstraciniai raktai, o ne pilnavertė naudotojų registracijos ir autentifikavimo sistema.
-
-## Programos demonstravimas
-
-1. Pasirinkite **PCStart**, įveskite **1000 €** biudžetą ir paskirtį **Žaidimams**. Sistema pateikia **965 €** komplektaciją su **84,0/100** našumo balu.
-2. Pakeiskite biudžetą į **800 €**. Sistema pateikia **786 €** komplektaciją su **65,7/100** balu.
-3. Su 1000 € biudžetu pasirinkite pageidaujamą **MSI GeForce RTX 5050**. Sistema nustato konfliktą ir pasiūlo **RTX 5060** alternatyvą.
-4. Įveskite **200 €** biudžetą. Sistema pateikia klaidą `NO_BUILD`, nes tinkamos komplektacijos sudaryti negalima.
-5. Paspauskite **Patikrinti izoliaciją**. Sistema parodo, kad kitos organizacijos įrašų negalima perskaityti ar pakeisti.
-6. Atidarykite **Mano komplektacijos**, peržiūrėkite arba pervadinkite išsaugotą įrašą. Pakeiskite organizaciją į **BuildLab** ir patikrinkite, kad PCStart duomenys nepasiekiami.
-7. Paleiskite automatinius testus ir parodykite jų rezultatus.
-
-## Projekto struktūra
-
-| Failas | Paskirtis |
-|---|---|
-| `src/Main.java` | Programos paleidimas, HTTP užklausų apdorojimas ir HTML puslapio generavimas |
-| `src/BuildPlanner.java` | Komponentų parinkimo algoritmas, suderinamumo, biudžeto ir našumo tikrinimas |
-| `src/DemoCatalog.java` | Komponentų katalogai ir demonstraciniai duomenys |
-| `src/Part.java` | Kompiuterio komponento duomenų modelis |
-| `src/PartType.java` | Komponentų kategorijos |
-| `src/Build.java` | Sudarytos komplektacijos duomenų modelis |
-| `src/BuildStore.java` | Komplektacijų saugojimas atmintyje ir organizacijų duomenų atskyrimas |
-| `web/style.css` | Svetainės išvaizda |
-| `tests/Tests.java` | Šeši automatiniai testai |
-| `start.cmd` | Programos paleidimas |
-| `test.cmd` | Automatinių testų paleidimas |
-
-## Pagrindinės verslo taisyklės
-
-Komplektacijų parinkimo algoritmas tikrina:
-
-- Procesoriaus ir pagrindinės plokštės lizdo suderinamumą.
-- RAM tipo suderinamumą.
-- Pagrindinės plokštės ir korpuso formato suderinamumą.
-- Vaizdo plokštės ilgį ir korpuso apribojimus.
-- Maitinimo bloko galią su bent 20 % atsarga.
-- Bendrą komponentų kainą pagal naudotojo biudžetą.
-
-Iš tinkamų komplektacijų parenkamas didžiausią našumo balą turintis variantas. Balas apskaičiuojamas pagal komponentų įverčius ir pasirinktai paskirčiai nustatytus svorius `BuildPlanner.weights()` metode.
-
-## Prototipo apribojimai
-
-- Komponentų kainos yra fiksuotos pagal 2026-11-16 katalogą, o ne gaunamos realiuoju laiku.
-- Našumo balai yra projektiniai įverčiai, o ne realių našumo bandymų FPS rezultatai.
-- Komplektacijos saugomos operatyviojoje atmintyje, todėl perkrovus programą naudotojo sukurti įrašai neišlieka.
-- AI API integracijos šioje versijoje nėra. Naudotojui pateikiami taisyklėmis pagrįsti paaiškinimai.
-- Sistema yra veikiantis II etapo prototipas, o ne galutinė programos versija.
+Vietinis demonstracinis SaaS prototipas, ne gamybinė paslauga. Nėra TLS, realių naudotojų registracijos, slaptažodžių duomenų bazės, centralizuoto sesijų atšaukimo, visų saugumo grėsmių audito ar paskirstytos duomenų bazės. Failų saugyklą turi valdyti tik patikimas serverio procesas; nenaudokite svetimų `store.bin` failų. Keli procesai gali dalintis tuo pačiu lokaliu katalogu, bet tai nėra kelių hostų ar tinklo failų sistemų garantija. Kainos ir balai demonstraciniai, techninis suderinamumas supaprastintas. AI integracijos sistemoje nėra. I etape numatytas naudojamumo tyrimas su 5 žmonėmis neatliktas; pagrindinis III etapo atributas pakeistas į saugumą, nes įrodymas automatiškai pakartojamas.

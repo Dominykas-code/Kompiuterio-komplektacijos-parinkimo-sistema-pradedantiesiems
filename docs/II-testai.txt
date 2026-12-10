@@ -1,0 +1,8 @@
+[OK] 1. Sekme: 1000 EUR => 965 EUR / 84.0
+[OK] 2. Ribinis biudzetas: 800 EUR => 786 EUR / 65.7
+[OK] 3. Konfliktas: RTX 5050 pakeista i RTX 5060
+[OK] 4. Klaida: 200 EUR => NO_BUILD
+[OK] 5. Kito kliento skaitymas ir keitimas draudziamas
+[OK] 6. Svetimo katalogo komponentas atmetamas
+
+VISI TESTAI SEKME: 6/6

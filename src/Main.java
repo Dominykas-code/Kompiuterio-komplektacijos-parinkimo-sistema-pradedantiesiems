@@ -11,29 +11,27 @@ import java.nio.file.Path;
 import java.util.Map;
 import java.util.List;
 import java.util.HashMap;
-import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import java.io.IOException;
 
-// Paprasta naršyklės sąsaja.
+// Paprasta naršyklės sąsaja. Komponentų parinkimas atliekamas BuildPlanner,
+// o kiekvienos organizacijos duomenys saugomi atskirai per BuildStore.
 public class Main {
     private static final BuildPlanner planner = new BuildPlanner();
-    private static final BuildStore store = new BuildStore();
-    private static final Map<String, String> sessions = new ConcurrentHashMap<>();
-    private static final int PORT = Integer.getInteger("pcbuilder.port", 8081);
+    private static final BuildStore store = new BuildStore(Path.of(System.getenv().getOrDefault("PCBUILDER_DATA", "data")));
+    private static final int PORT = Integer.getInteger("pcbuilder.port", Integer.parseInt(System.getenv().getOrDefault("PCBUILDER_PORT", "8081")));
 
     public static void main(String[] args) throws Exception {
-        // Du demo klientai
-        store.save("pcstart", "PCStart pavyzdys", planner.recommend("pcstart", 1000, "gaming", ""));
-        store.save("buildlab", "BuildLab pavyzdys", planner.recommend("buildlab", 1000, "gaming", ""));
+        // Du demonstraciniai klientai ir jų pradinės komplektacijos.
+        store.seed("pcstart", "PCStart pavyzdys", planner.recommend("pcstart", 1000, "gaming", ""));
+        store.seed("buildlab", "BuildLab pavyzdys", planner.recommend("buildlab", 1000, "gaming", ""));
 
-        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", PORT), 0);
+        HttpServer server = HttpServer.create(new InetSocketAddress(System.getenv().getOrDefault("PCBUILDER_HOST", "127.0.0.1"), PORT), 0);
         server.createContext("/", Main::handle);
         server.start();
         System.out.println("PCBuilder paleistas: http://localhost:" + PORT);
         System.out.println("Norėdami sustabdyti programą, šiame lange paspauskite Ctrl+C.");
 
-        // Paleidžiant Windows naršyklę.
+        // Paleidžiant Windows kompiuteryje automatiškai atidaro numatytąją naršyklę.
         if (!List.of(args).contains("--no-browser")) {
             try {
                 if (Desktop.isDesktopSupported())
@@ -54,12 +52,19 @@ public class Main {
             if (path.equals("/favicon.ico")) { send(ex, 204, "text/plain", ""); return; }
             if (path.equals("/login") && method.equals("POST")) { login(ex); return; }
 
-            String tenant = tenant(ex);
+            Auth.User user = user(ex);
+            String tenant = user == null ? null : user.tenant();
+            if (path.startsWith("/api/")) { api(ex, path, method, user); return; }
             if (tenant == null) {
                 if (method.equals("GET")) { page(ex, 200, "Prisijungimas", null, loginForm("")); return; }
                 redirect(ex, "/"); return;
             }
             if (path.equals("/logout") && method.equals("POST")) { logout(ex); return; }
+            if (method.equals("POST") && !user.admin()) {
+                page(ex, 403, "Prieiga draudžiama", tenant, message("VIEWER rolė gali tik peržiūrėti duomenis.", true)); return;
+            }
+            if (path.equals("/settings") && method.equals("GET")) { page(ex, 200, "Nustatymai", tenant, settingsPage(tenant, user.admin())); return; }
+            if (path.equals("/settings") && method.equals("POST")) { updateSettings(ex, tenant); redirect(ex, "/settings"); return; }
             if (path.equals("/") && method.equals("GET")) { page(ex, 200, "Parinkti kompiuterį", tenant, dashboard(tenant, "")); return; }
             if (path.equals("/create") && method.equals("POST")) { create(ex, tenant); return; }
             if (path.equals("/my") && method.equals("GET")) { page(ex, 200, "Mano komplektacijos", tenant, myBuilds(tenant)); return; }
@@ -68,6 +73,7 @@ public class Main {
             if (path.equals("/isolation") && method.equals("POST")) { isolation(ex, tenant); return; }
             page(ex, 404, "Nerasta", tenant, message("Puslapis nerastas.", true));
         } catch (IllegalArgumentException exBad) {
+            if (path.startsWith("/api/")) { send(ex, 422, "text/plain; charset=UTF-8", exBad.getMessage()); return; }
             String tenant = tenant(ex);
             String error = exBad.getMessage() == null ? "Neteisingi duomenys." : exBad.getMessage();
             String content = tenant == null ? loginForm(error) : dashboard(tenant, error);
@@ -80,28 +86,26 @@ public class Main {
 
     private static void login(HttpExchange ex) throws IOException {
         String key = form(ex).getOrDefault("key", "").trim();
-        String tenant = switch (key) {
-            case "pcstart-demo-key" -> "pcstart";
-            case "buildlab-demo-key" -> "buildlab";
-            default -> null;
-        };
-        if (tenant == null) { page(ex, 401, "Neteisingas raktas", null, loginForm("Neteisingas demonstracinės organizacijos raktas.")); return; }
-        String token = UUID.randomUUID().toString();
-        sessions.put(token, tenant);
-        ex.getResponseHeaders().add("Set-Cookie", "PCSESSION=" + token + "; Path=/; HttpOnly; SameSite=Lax");
+        Auth.User user = Auth.authenticate(key);
+        if (user == null) { page(ex, 401, "Neteisingas raktas", null, loginForm("Neteisingas demonstracinės organizacijos raktas.")); return; }
+        ex.getResponseHeaders().add("Set-Cookie", "PCSESSION=" + Auth.token(user) + "; Path=/; Max-Age=3600; HttpOnly; SameSite=Lax");
         redirect(ex, "/");
     }
 
     private static void logout(HttpExchange ex) throws IOException {
-        String token = cookie(ex, "PCSESSION");
-        if (token != null) sessions.remove(token);
         ex.getResponseHeaders().add("Set-Cookie", "PCSESSION=; Max-Age=0; Path=/; HttpOnly; SameSite=Lax");
         redirect(ex, "/");
     }
 
+    private static Auth.User user(HttpExchange ex) {
+        String header = ex.getRequestHeaders().getFirst("Authorization");
+        if (header != null) return header.startsWith("Bearer ") ? Auth.authenticate(header.substring(7)) : null;
+        return Auth.verify(cookie(ex, "PCSESSION"));
+    }
+
     private static String tenant(HttpExchange ex) {
-        String token = cookie(ex, "PCSESSION");
-        return token == null ? null : sessions.get(token);
+        Auth.User user = user(ex);
+        return user == null ? null : user.tenant();
     }
 
     private static String cookie(HttpExchange ex, String name) {
@@ -114,16 +118,66 @@ public class Main {
         return null;
     }
 
-    private static void create(HttpExchange ex, String tenant) throws IOException {
-        Map<String, String> input = form(ex);
+    private static BuildStore.SavedBuild createBuild(String tenant, Map<String, String> input) {
         int budget;
         try { budget = Integer.parseInt(input.getOrDefault("budget", "").trim()); }
         catch (NumberFormatException err) { throw new IllegalArgumentException("Biudžetas turi būti sveikasis skaičius."); }
         String purpose = input.getOrDefault("purpose", "gaming");
         String preferred = input.getOrDefault("preferred", "");
-        Build build = planner.recommend(tenant, budget, purpose, preferred);
-        BuildStore.SavedBuild saved = store.save(tenant, "Komplektacija " + budget + " €", build);
+        Build build = planner.recommend(tenant, budget, purpose, preferred, store.settings(tenant));
+        return store.save(tenant, "Komplektacija " + budget + " €", build);
+    }
+
+    private static void create(HttpExchange ex, String tenant) throws IOException {
+        BuildStore.SavedBuild saved = createBuild(tenant, form(ex));
         redirect(ex, "/build?id=" + enc(saved.id()));
+    }
+
+    private static void updateSettings(HttpExchange ex, String tenant) throws IOException {
+        int limit = Integer.parseInt(form(ex).getOrDefault("maxBudget", ""));
+        store.setSettings(tenant, new TenantSettings(limit));
+    }
+
+    private static String settingsPage(String tenant, boolean admin) {
+        int limit = store.settings(tenant).maxBudget();
+        return "<h1>Organizacijos nustatymai</h1><section class='panel'><p>Didžiausias leidžiamas komplektacijos biudžetas: <b>" + limit + " €</b></p>"
+                + (admin ? "<form action='/settings' method='post'><label>Biudžeto limitas<input name='maxBudget' type='number' min='1' max='10000' value='" + limit + "' required></label><button class='primary'>Išsaugoti</button></form>" : "<p>VIEWER rolė negali keisti nustatymų.</p>") + "</section>";
+    }
+
+    // API priima raktą arba pasirašytą slapuką kiekvienoje užklausoje.
+    private static void api(HttpExchange ex, String path, String method, Auth.User user) throws IOException {
+        String type = "text/plain; charset=UTF-8";
+        if (user == null) { send(ex, 401, type, "UNAUTHORIZED"); return; }
+        String tenant = user.tenant();
+        if (method.equals("POST") && !user.admin()) { send(ex, 403, type, "FORBIDDEN"); return; }
+        if (path.equals("/api/recommend") && method.equals("POST")) {
+            send(ex, 201, type, buildText(createBuild(tenant, form(ex)))); return;
+        }
+        if (path.equals("/api/build") && method.equals("GET")) {
+            BuildStore.SavedBuild item = store.find(tenant, params(ex.getRequestURI().getRawQuery()).getOrDefault("id", ""));
+            if (item == null) send(ex, 404, type, "NOT_FOUND");
+            else send(ex, 200, type, buildText(item));
+            return;
+        }
+        if (path.equals("/api/rename") && method.equals("POST")) {
+            Map<String, String> input = form(ex);
+            String label = input.getOrDefault("label", "").trim();
+            if (label.isBlank() || label.length() > 70) throw new IllegalArgumentException("Pavadinimas: 1–70 simbolių.");
+            boolean ok = store.rename(tenant, input.getOrDefault("id", ""), label);
+            send(ex, ok ? 200 : 404, type, ok ? "RENAMED" : "NOT_FOUND"); return;
+        }
+        if (path.equals("/api/settings") && method.equals("GET")) {
+            send(ex, 200, type, "maxBudget=" + store.settings(tenant).maxBudget()); return;
+        }
+        if (path.equals("/api/settings") && method.equals("POST")) {
+            updateSettings(ex, tenant); send(ex, 200, type, "maxBudget=" + store.settings(tenant).maxBudget()); return;
+        }
+        send(ex, 404, type, "NOT_FOUND");
+    }
+
+    private static String buildText(BuildStore.SavedBuild item) {
+        return "id=" + item.id() + "\nlabel=" + item.label() + "\nprice=" + item.build().totalEur()
+                + "\nscore=" + item.build().score() + "\nnote=" + item.build().note() + "\nparts=" + item.build().parts().size();
     }
 
     private static void showBuild(HttpExchange ex, String tenant) throws IOException {
@@ -152,7 +206,7 @@ public class Main {
         Map<String, String> input = form(ex);
         String id = input.getOrDefault("id", "");
         String label = input.getOrDefault("label", "").trim();
-        if (label.isBlank()) throw new IllegalArgumentException("Pavadinimas negali būti tuščias.");
+        if (label.isBlank() || label.length() > 70) throw new IllegalArgumentException("Pavadinimas: 1–70 simbolių.");
         if (!store.rename(tenant, id, label)) {
             page(ex, 404, "Prieiga negalima", tenant, message("Įrašo nėra arba jis priklauso kitai organizacijai. Keitimas užblokuotas.", true));
             return;
@@ -164,7 +218,7 @@ public class Main {
         String foreignId = tenant.equals("pcstart") ? "buildlab-001" : "pcstart-001";
         boolean readBlocked = store.find(tenant, foreignId) == null;
         boolean editBlocked = !store.rename(tenant, foreignId, "Negalimas pervadinimas");
-        String content = "<div class='eyebrow'>II ETAPO REIKALAVIMAS</div><h1>Organizacijų duomenų atskyrimas</h1>"
+        String content = "<div class='eyebrow'>III ETAPO REIKALAVIMAS</div><h1>Organizacijų duomenų atskyrimas</h1>"
                 + "<p class='subtitle'>Tikriname, ar <b>" + h(tenant) + "</b> gali pasiekti kitai organizacijai priklausantį įrašą <code>" + h(foreignId) + "</code>.</p>"
                 + "<div class='check-card'><span>Bandymas perskaityti svetimą įrašą</span><strong>" + (readBlocked ? "✓ Užblokuota" : "✕ Nepavyko") + "</strong></div>"
                 + "<div class='check-card'><span>Bandymas pakeisti svetimą įrašą</span><strong>" + (editBlocked ? "✓ Užblokuota" : "✕ Nepavyko") + "</strong></div>"
@@ -173,13 +227,10 @@ public class Main {
     }
 
     private static String loginForm(String error) {
-        return "<div class='login-wrap'><div class='eyebrow'>PCBUILDER · II ETAPAS</div>"
-                + "<h1>Kompiuterio komplektacija be spėliojimų</h1><p class='subtitle'>Pasirinkite demonstracinę organizaciją ir išbandykite parinkimo sistemą.</p>"
+        return "<div class='login-wrap'><div class='eyebrow'>PCBUILDER · III ETAPAS</div>"
+                + "<h1>Kompiuterio komplektacija be spėliojimų</h1><p class='subtitle'>Įveskite organizacijos demonstracinį raktą (žr. README).</p>"
                 + (error.isBlank() ? "" : message(error, true))
-                + "<div class='login-grid'>"
-                + "<form action='/login' method='post' class='login-option'><div class='option-icon'>◈</div><h2>PCStart</h2><p>Pagrindinis katalogas su 13 komponentų.</p><input type='hidden' name='key' value='pcstart-demo-key'><button class='primary'>Prisijungti kaip PCStart →</button></form>"
-                + "<form action='/login' method='post' class='login-option'><div class='option-icon'>▣</div><h2>BuildLab</h2><p>Antras katalogas su atskirais duomenimis.</p><input type='hidden' name='key' value='buildlab-demo-key'><button class='primary'>Prisijungti kaip BuildLab →</button></form>"
-                + "</div></div>";
+                + "<section class='panel'><form action='/login' method='post' class='build-form'><label>Prisijungimo raktas<input type='password' name='key' required></label><button class='primary'>Prisijungti</button></form></section></div>";
     }
 
     private static String dashboard(String tenant, String error) {
@@ -189,6 +240,7 @@ public class Main {
         return "<div class='eyebrow'>SUMANUS PARINKIMAS</div><h1>Susikurkite tinkamą kompiuterį</h1>"
                 + "<p class='subtitle'>Nurodykite biudžetą ir paskirtį. Java algoritmas parinks geriausią suderinamą derinį iš katalogo.</p>"
                 + (error.isBlank() ? "" : message(error, true))
+                + "<p>Organizacijos biudžeto limitas: <b>" + store.settings(tenant).maxBudget() + " €</b>. Nustačius mažesnę ribą, ji taikoma parinkimui.</p>"
                 + "<div class='two-cols'><section class='panel'><div class='section-head'><span class='step'>01</span><h2>Jūsų poreikiai</h2></div>"
                 + "<form method='post' action='/create' class='build-form'>"
                 + "<label>Biudžetas (EUR)<input type='number' name='budget' min='1' step='1' value='1000' required></label>"
@@ -197,7 +249,7 @@ public class Main {
                 + "<button class='primary large' type='submit'>Parinkti komplektaciją →</button>"
                 + "</form></section>"
                 + "<aside class='side-stack'><section class='panel tinted'><span class='small-tag'>GREITAS PAVYZDYS</span><h2>1000 € žaidimams</h2>"
-                + "<p>Pagrindiniame PCStart kataloge parenkama 965 € komplektacija, kurios įvertis 84,0/100.</p><div class='example-price'>965 € <span>· 84,0 / 100</span></div></section>"
+                + "<p>Pagrindiniame PCStart kataloge su numatytuoju limitu parenkama 965 € komplektacija, kurios įvertis 84,0/100.</p><div class='example-price'>965 € <span>· 84,0 / 100</span></div></section>"
                 + "<section class='panel'><span class='small-tag'>KĄ TIKRINA SISTEMA?</span><div class='checks'>"
                 + "<span>✓ CPU ir plokštės lizdas</span><span>✓ RAM tipas</span><span>✓ Korpuso dydis</span><span>✓ GPU ilgis</span><span>✓ PSU galios atsarga</span><span>✓ Biudžeto limitas</span>"
                 + "</div></section></aside></div>"
@@ -220,16 +272,18 @@ public class Main {
     }
 
     private static void page(HttpExchange ex, int code, String title, String tenant, String body) throws IOException {
+        Auth.User current = user(ex);
         String navigation = tenant == null ? "" :
                 "<nav><a href='/'>Parinkimas</a><a href='/my'>Mano komplektacijos</a>"
-                + "<form method='post' action='/isolation'><button>Patikrinti izoliaciją</button></form>"
-                + "<span class='tenant'>● " + h(tenant.equals("pcstart") ? "PCStart" : "BuildLab") + "</span>"
+                + "<a href='/settings'>Nustatymai</a>"
+                + (current != null && current.admin() ? "<form method='post' action='/isolation'><button>Patikrinti izoliaciją</button></form>" : "")
+                + "<span class='tenant'>● " + h(tenant.equals("pcstart") ? "PCStart" : "BuildLab") + " · " + (current == null ? "" : h(current.role())) + "</span>"
                 + "<form method='post' action='/logout'><button class='logout'>Atsijungti</button></form></nav>";
         String html = "<!doctype html><html lang='lt'><head><meta charset='utf-8'>"
                 + "<meta name='viewport' content='width=device-width, initial-scale=1'>"
                 + "<title>" + h(title) + " – PCBuilder</title><link rel='stylesheet' href='/style.css'></head><body>"
                 + "<header class='topbar'><div class='top-inner'><a class='brand' href='/'><span class='brand-icon'>⌘</span> PCBuilder<span class='brand-dot'>.</span></a>"
-                + navigation + "</div></header><main class='container'>" + body + "</main>"
+                + navigation + "</div></header><main class='container'>" + (current != null && !current.admin() ? "<p class='notice'>VIEWER: tik peržiūra. Kūrimas, redagavimas ir nustatymų keitimas draudžiami.</p>" : "") + body + "</main>"
                 + "</body></html>";
         send(ex, code, "text/html; charset=UTF-8", html);
     }
