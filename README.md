@@ -39,14 +39,6 @@ Naršyklė atidaroma automatiškai; jei ne, atidarykite http://localhost:8081. B
 
 ADMIN gali kurti, skaityti ir pervadinti savo komplektacijas, keisti savo organizacijos biudžeto limitą. VIEWER gali tik skaityti savo organizacijos įrašus ir nustatymus. Serveris tikrina rolę prieš POST veiksmą, ne vien HTML sąsajoje. Svetimas ID grąžina 404. Prisijungiant gaunamas HMAC pasirašytas 1 val. slapukas, nereikalaujantis sesijų žemėlapio JVM atmintyje. Atsijungimas išvalo naršyklės slapuką; pavogtas galiojantis slapukas nėra centralizuotai atšaukiamas. API galima naudoti `Authorization: Bearer <demonstracinis raktas>`.
 
-## Gynimo scenarijus
-
-1. Prisijunkite kaip PCStart ADMIN. Nustatymuose įsitikinkite, kad limitas 10000 EUR. Įveskite 1000 EUR, žaidimams: 965 EUR, 84.0 balai. 800 EUR -> 786 EUR, 65.7. 200 EUR -> NO_BUILD. Su 1000 EUR ir RTX 5050 siūloma RTX 5060 alternatyva.
-2. Prisijunkite kaip BuildLab ADMIN, limitas 10000 EUR; 1000 EUR žaidimams -> 881 EUR, 66.2 balai. Atsijunkite.
-3. PCStart ADMIN: Nustatymai -> 800 EUR -> Išsaugoti. Pakartokite 1000 EUR parinkimą: 786 EUR, 65.7 balai, pranešimas apie limitą. BuildLab rezultatas išlieka 881 EUR, 66.2; limitas 10000 EUR.
-4. Prisijunkite kaip PCStart VIEWER. Peržiūrėkite savo įrašą. Pabandykite pervadinti arba sukurti komplektaciją: serveris grąžina 403. Prisijungę kaip ADMIN, tą patį savo įrašo pervadinimą galite atlikti.
-5. PCStart ADMIN: atidarykite http://localhost:8081/build?id=buildlab-001 -> 404. Paspauskite „Patikrinti izoliaciją“ arba atlikite žemiau pateiktą HTTP POST su svetimu ID; BuildLab įrašas nepakinta.
-6. Atkurkite PCStart limitą 10000 EUR, kad II etapo demonstracija vėl rodytų pradinius rezultatus. Testai naudoja izoliuotą atmintį arba laikiną katalogą, todėl nepriklauso nuo jūsų vietinių įrašų.
 
 ## HTTP API (PowerShell)
 
@@ -82,7 +74,7 @@ Arba `python tests/test_stage3.py`. Skriptas pats kompiliuoja kodą, paleidžia 
 
 ## Architektūros dokumentas
 
-[III etapo architektūros dokumentas (PDF)](docs/Architekturos_dokumentas_III.pdf) – sistemos schema, kodo vietos, I etapo palyginimas, AI naudojimas ir bandymų įrodymai. [Redaguojamas Word dokumentas](docs/Architekturos_dokumentas_III.docx).
+[III etapo architektūros dokumentas  – sistemos schema, kodo vietos, I etapo palyginimas, AI naudojimas ir bandymų įrodymai
 
 ## Struktūra
 
